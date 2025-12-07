@@ -1,0 +1,217 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Block Blast Drag System</title>
+<style>
+  body{
+    margin:0;
+    background:#2f3136;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    padding:20px;
+    font-family:sans-serif;
+    color:white;
+  }
+
+  #board{
+    display:grid;
+    grid-template-columns:repeat(10,40px);
+    grid-template-rows:repeat(10,40px);
+    gap:4px;
+    margin-bottom:30px;
+    padding:10px;
+    background:#1d1f23;
+    border-radius:10px;
+  }
+
+  .cell{
+    width:40px;
+    height:40px;
+    background:#2c2f33;
+    border-radius:6px;
+  }
+
+  .filled{
+    background:gold;
+  }
+
+  #tray{
+    display:flex;
+    gap:20px;
+  }
+
+  .piece{
+    display:inline-grid;
+    gap:4px;
+    padding:10px;
+    border-radius:8px;
+    touch-action:none;
+    cursor:grab;
+  }
+
+  .block{
+    width:34px;
+    height:34px;
+    background:gold;
+    border-radius:6px;
+  }
+
+  .dragGhost{
+    position:fixed;
+    left:0;
+    top:0;
+    pointer-events:none;
+    opacity:0.9;
+    transform:translate(-9999px,-9999px);
+  }
+</style>
+</head>
+<body>
+
+<h2>Drag the pieces onto the board</h2>
+
+<div id="board"></div>
+
+<div id="tray"></div>
+
+<!-- GHOST (drags under finger/mouse) -->
+<div id="ghost" class="dragGhost"></div>
+
+<script>
+/* ---------------- BOARD ---------------- */
+const board = document.getElementById("board");
+for(let i=0;i<100;i++){
+  let c=document.createElement("div");
+  c.className="cell";
+  c.dataset.x=i%10;
+  c.dataset.y=Math.floor(i/10);
+  board.appendChild(c);
+}
+
+/* ---------------- PIECES ---------------- */
+const tray=document.getElementById("tray");
+
+const PIECES=[
+  [[0,0],[1,0],[2,0]],        // long horizontal
+  [[0,0],[0,1],[0,2]],        // long vertical
+  [[0,0],[1,0],[0,1],[1,1]]   // square
+];
+
+function spawnPieces(){
+  tray.innerHTML="";
+  PIECES.forEach((shape,i)=>{
+    let dims=getSize(shape);
+    let p=document.createElement("div");
+    p.className="piece";
+    p.style.gridTemplateColumns=`repeat(${dims.w},34px)`;
+
+    shape.forEach(([x,y])=>{
+      let b=document.createElement("div");
+      b.className="block";
+      b.style.gridColumn=x+1;
+      b.style.gridRow=y+1;
+      p.appendChild(b);
+    });
+
+    p.dataset.index=i;
+    enableDrag(p,shape);
+    tray.appendChild(p);
+  });
+}
+
+function getSize(shape){
+  return {
+    w:Math.max(...shape.map(s=>s[0]))+1,
+    h:Math.max(...shape.map(s=>s[1]))+1
+  };
+}
+
+spawnPieces();
+
+/* ---------------- DRAG LOGIC ---------------- */
+
+let dragging=false;
+let dragShape=null;
+let ghost=document.getElementById("ghost");
+let offsetX=0, offsetY=0;
+
+function enableDrag(piece,shape){
+  piece.addEventListener("pointerdown",e=>{
+    dragging=true;
+    dragShape=shape;
+
+    makeGhost(shape);
+
+    offsetX=e.clientX;
+    offsetY=e.clientY;
+
+    ghost.style.transform=`translate(${e.clientX}px, ${e.clientY}px)`;
+
+    piece.setPointerCapture(e.pointerId);
+  });
+
+  piece.addEventListener("pointermove",e=>{
+    if(!dragging)return;
+    ghost.style.transform=`translate(${e.clientX}px, ${e.clientY}px)`;
+  });
+
+  piece.addEventListener("pointerup",e=>{
+    if(!dragging)return;
+    dragging=false;
+
+    let dropCell=getCellUnder(e.clientX,e.clientY);
+    if(dropCell) placeShape(dropCell,dragShape);
+
+    ghost.innerHTML="";
+    ghost.style.transform="translate(-9999px,-9999px)";
+  });
+}
+
+/* Create temporary ghost under finger */
+function makeGhost(shape){
+  ghost.innerHTML="";
+  let dims=getSize(shape);
+  ghost.style.display="grid";
+  ghost.style.gridTemplateColumns=`repeat(${dims.w},34px)`;
+
+  shape.forEach(([x,y])=>{
+    let b=document.createElement("div");
+    b.className="block";
+    ghost.appendChild(b);
+  });
+}
+
+/* Find board cell under pointer */
+function getCellUnder(x,y){
+  let el=document.elementFromPoint(x,y);
+  if(!el) return null;
+  if(!el.classList.contains("cell")) return null;
+  return el;
+}
+
+/* Place shape on board */
+function placeShape(cell,shape){
+  let bx=parseInt(cell.dataset.x);
+  let by=parseInt(cell.dataset.y);
+
+  /* Check fit */
+  for(const [sx,sy] of shape){
+    let x=bx+sx, y=by+sy;
+    if(x<0||y<0||x>=10||y>=10) return;
+    let target=document.querySelector(`.cell[data-x="${x}"][data-y="${y}"]`);
+    if(target.classList.contains("filled")) return;
+  }
+
+  /* Paint blocks */
+  for(const [sx,sy] of shape){
+    let x=bx+sx, y=by+sy;
+    document.querySelector(`.cell[data-x="${x}"][data-y="${y}"]`)
+      .classList.add("filled");
+  }
+}
+</script>
+</body>
+</html>
